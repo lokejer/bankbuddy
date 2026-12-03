@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+
+import '../config.dart';
 import 'summary_screen.dart';
 import 'candlestick_screen.dart';
 import 'heatmap_screen.dart';
+import 'categories_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final String sessionId;
@@ -18,35 +23,109 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   int _selectedIndex = 0;
+  late String _selectedMonth = widget.month;
+  List<String> _months = [];
 
   static const _bg = Color(0xFF0D0D0D);
   static const _surface = Color(0xFF1A1A1A);
+  static const _border = Color(0xFF2A2A2A);
   static const _orange = Color(0xFFFF6B00);
   static const _textSecondary = Color(0xFF888888);
   static const _textPrimary = Color(0xFFFFFFFF);
 
   // Nav bar geometry — keep in sync with the Container height/padding
   static const _navBarHeight = 64.0;
-  static const _pillWidth = 90.0;
+  static const _pillWidth = 72.0;
   static const _pillHeight = 46.0;
 
   static const _tabs = [
     (icon: Icons.grid_view_rounded, label: 'Summary'),
     (icon: Icons.candlestick_chart_rounded, label: 'Balance'),
     (icon: Icons.grid_on_rounded, label: 'Heatmap'),
+    (icon: Icons.pie_chart_rounded, label: 'Spending'),
   ];
+
+  static const _monthNames = [
+    '',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchMonths();
+  }
+
+  Future<void> _fetchMonths() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/summary?session_id=${widget.sessionId}'),
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final months = data.keys.toList()..sort();
+        setState(() {
+          _months = months.isEmpty ? [widget.month] : months;
+        });
+      } else {
+        setState(() => _months = [widget.month]);
+      }
+    } catch (_) {
+      setState(() => _months = [widget.month]);
+    }
+  }
+
+  String _formatMonth(String yyyyMm) {
+    final parts = yyyyMm.split('-');
+    if (parts.length != 2) return yyyyMm;
+    final year = parts[0];
+    final monthInt = int.tryParse(parts[1]) ?? 0;
+    if (monthInt < 1 || monthInt > 12) return yyyyMm;
+    return '${_monthNames[monthInt]} $year';
+  }
 
   @override
   Widget build(BuildContext context) {
     final screens = [
-      SummaryScreen(sessionId: widget.sessionId, month: widget.month),
-      CandlestickScreen(sessionId: widget.sessionId, month: widget.month),
-      HeatmapScreen(sessionId: widget.sessionId, month: widget.month),
+      SummaryScreen(sessionId: widget.sessionId, month: _selectedMonth),
+      CandlestickScreen(
+        key: ValueKey(_selectedMonth),
+        sessionId: widget.sessionId,
+        month: _selectedMonth,
+      ),
+      HeatmapScreen(
+        key: ValueKey(_selectedMonth),
+        sessionId: widget.sessionId,
+        month: _selectedMonth,
+      ),
+      CategoriesScreen(
+        key: ValueKey(_selectedMonth),
+        sessionId: widget.sessionId,
+        month: _selectedMonth,
+      ),
     ];
 
     return Scaffold(
       backgroundColor: _bg,
-      body: IndexedStack(index: _selectedIndex, children: screens),
+      body: Column(
+        children: [
+          _buildMonthSwitcher(),
+          Expanded(
+            child: IndexedStack(index: _selectedIndex, children: screens),
+          ),
+        ],
+      ),
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Container(
@@ -141,6 +220,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMonthSwitcher() {
+    final months = _months.isEmpty ? [widget.month] : _months;
+    return SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: 48,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+          children: months.map((m) {
+            final isSelected = m == _selectedMonth;
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                onTap: () => setState(() => _selectedMonth = m),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected ? _orange : _surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isSelected ? _orange : _border,
+                    ),
+                  ),
+                  child: Text(
+                    _formatMonth(m),
+                    style: TextStyle(
+                      fontFamily: 'Lato',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: isSelected ? _textPrimary : _textSecondary,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
         ),
       ),
     );

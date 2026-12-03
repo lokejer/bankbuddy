@@ -6,7 +6,7 @@
 
 ## Overview
 
-BankBuddy is a personal finance app for analysing UOB bank eStatements. The user uploads a PDF statement; the backend parses, cleans, and categorises every transaction; the Flutter frontend visualises the results as an interactive summary, OHLC candlestick chart, and weekly spending heatmap.
+BankBuddy is a personal finance app for analysing UOB bank eStatements. The user uploads a PDF statement; the backend parses, cleans, and categorises every transaction; the Flutter frontend visualises the results as an interactive summary, OHLC candlestick chart, weekly spending heatmap, and bucketed category breakdown.
 
 ---
 
@@ -33,10 +33,11 @@ lib/
   main.dart              # app entry point + UploadScreen (~607 lines)
   config.dart            # reads dart-define env vars (2 lines)
   screens/
-    dashboard_screen.dart   # tab container with animated bottom nav (148 lines)
-    summary_screen.dart     # monthly cashflow cards (297 lines)
+    dashboard_screen.dart   # tab host + month switcher, animated bottom nav (274 lines)
+    summary_screen.dart     # monthly cashflow cards + All/This-Month toggle (369 lines)
     candlestick_screen.dart # OHLC balance chart (763 lines)
     heatmap_screen.dart     # weekly spend grid (404 lines)
+    categories_screen.dart  # 4-bucket spending breakdown (187 lines)
 assets/
   icon/icon.png          # 1024×1024 app icon
 pubspec.yaml
@@ -69,10 +70,19 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
    (merchant parsing, categorisation, statement_month assignment)
 4. Result DataFrame cached in memory keyed by session_id
 5. Frontend navigates to DashboardScreen (sessionId + month passed as constructor args)
-6. Each tab independently fetches its data on first load:
-   Tab 0 Summary  → GET /summary?session_id=...
-   Tab 1 Balance  → GET /candlestick?session_id=...&months=...
-   Tab 2 Heatmap  → GET /heatmap?session_id=...&month=2026-01
+6. DashboardScreen fetches GET /summary once in initState to populate a month
+   pill switcher (available months = response's top-level "YYYY-MM" keys).
+   widget.month (the just-uploaded month) is only the initial/default selection —
+   `_selectedMonth` is mutable state from there on, driven by the switcher.
+7. Each tab independently fetches its data, keyed off `_selectedMonth`:
+   Tab 0 Summary    → GET /summary?session_id=... (fetched once; All/This-Month
+                       toggle re-filters already-fetched data, no refetch on month switch)
+   Tab 1 Balance    → GET /candlestick?session_id=...&months=... (re-fetches on month switch)
+   Tab 2 Heatmap    → GET /heatmap?session_id=...&month=2026-01 (re-fetches on month switch)
+   Tab 3 Categories → GET /categories?session_id=...&month=2026-01 (re-fetches on month switch)
+   Heatmap/Candlestick/Categories get `key: ValueKey(_selectedMonth)` so switching
+   months disposes/recreates their State (they only fetch in initState, no
+   didUpdateWidget); SummaryScreen does not get a ValueKey, so it rebuilds in place.
 ```
 
 ---
@@ -122,10 +132,13 @@ All requests include `session_id` (build-time constant or user-generated string)
 ```
 
 ### `GET /categories?session_id=&month=YYYY-MM`
+Response is bucketed down to exactly 4 keys (`leisure`, `drinks`, `food`, `necessities`) via `BUCKET_MAP` in the backend's `analytics.py`. These 4 buckets intentionally don't reconcile to total outgoing spend — several raw categories (retail, fintech, cash, miscellaneous, transfer_in/out, balance, uncategorised) are dropped by design.
 ```json
 {
-  "food": {"amount": -842.5, "count": 165},
-  "drinks": {"amount": -490.2, "count": 96}
+  "leisure": {"amount": -131.8, "count": 4},
+  "drinks": {"amount": -89.45, "count": 24},
+  "food": {"amount": -551.45, "count": 40},
+  "necessities": {"amount": -22.0, "count": 3}
 }
 ```
 
@@ -138,16 +151,18 @@ All requests include `session_id` (build-time constant or user-generated string)
 | Screen | File | Role |
 |---|---|---|
 | UploadScreen | `lib/main.dart` | Entry gate: file picker + month input → POST /upload → navigate |
-| DashboardScreen | `screens/dashboard_screen.dart` | Animated bottom-nav tab host (IndexedStack) |
-| SummaryScreen | `screens/summary_screen.dart` | Monthly cashflow metric cards |
+| DashboardScreen | `screens/dashboard_screen.dart` | Animated bottom-nav tab host (IndexedStack) + month pill switcher |
+| SummaryScreen | `screens/summary_screen.dart` | Monthly cashflow metric cards + All/This-Month toggle |
 | CandlestickScreen | `screens/candlestick_screen.dart` | OHLC chart (custom-painted, hover tooltip) |
 | HeatmapScreen | `screens/heatmap_screen.dart` | Day-of-week × week grid, colour-coded by spend |
+| CategoriesScreen | `screens/categories_screen.dart` | 4-bucket spending breakdown (Leisure/Drinks/Food/Necessities) |
 
 ### State Management
 - `setState()` only — no BLoC, Provider, Riverpod, or any external library.
 - Each screen owns `_data`, `_isLoading`, `_error` as local state.
 - `IndexedStack` in DashboardScreen preserves tab state across switches.
 - Data passed between screens via constructor parameters.
+- `DashboardScreen.widget.month` is only the initial/default month (the just-uploaded one). The displayed month is `_selectedMonth`, mutable state driven by the pill switcher, sourced from `/summary`'s response keys (falls back to `[widget.month]` on fetch failure).
 
 ### Navigation
 - `Navigator.pushReplacement` + `MaterialPageRoute` — no GoRouter or auto_route.
