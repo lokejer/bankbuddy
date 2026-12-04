@@ -6,7 +6,7 @@
 
 ## Overview
 
-BankBuddy is a personal finance app for analysing UOB bank eStatements. The user uploads a PDF statement; the backend parses, cleans, and categorises every transaction; the Flutter frontend visualises the results as an interactive summary, OHLC candlestick chart, and weekly spending heatmap.
+BankBuddy is a personal finance app for analysing UOB bank eStatements. The Dashboard is the app's root screen. The user adds a PDF statement via the "+ Add Statement" bottom sheet; the backend derives the statement month from the PDF itself, parses, cleans, and categorises every transaction, and accumulates it alongside any previously uploaded months; the Flutter frontend visualises the results as an interactive summary, OHLC candlestick chart, weekly spending heatmap, and bucketed category breakdown, switchable by month.
 
 ---
 
@@ -30,17 +30,26 @@ BankBuddy is a personal finance app for analysing UOB bank eStatements. The user
 
 ```
 lib/
-  main.dart              # app entry point + UploadScreen (~607 lines)
+  main.dart              # app entry point — home is DashboardScreen directly
   config.dart            # reads dart-define env vars (2 lines)
   screens/
-    dashboard_screen.dart   # tab container with animated bottom nav (148 lines)
-    summary_screen.dart     # monthly cashflow cards (297 lines)
-    candlestick_screen.dart # OHLC balance chart (763 lines)
-    heatmap_screen.dart     # weekly spend grid (404 lines)
+    dashboard_screen.dart   # app root: tab host + month switcher + add-statement entry, animated bottom nav
+    summary_screen.dart     # monthly cashflow cards + All/This-Month toggle
+    candlestick_screen.dart # OHLC balance chart
+    heatmap_screen.dart     # weekly spend grid
+    categories_screen.dart  # 4-bucket spending breakdown
+  widgets/
+    empty_state.dart        # DashboardEmptyState — shown when a session has zero statements
+    add_statement_sheet.dart # showAddStatementSheet() — PDF picker + upload bottom sheet, no month/year fields
 assets/
   icon/icon.png          # 1024×1024 app icon
+android/                 # flutter android platform folder
+docs/
+  archive/               # superseded design plans (ivory/aubergine, almond & cherry, old direction briefs) — do not build from these
 pubspec.yaml
 ```
+
+Chosen redesign direction: **Premium Fintech Dark** (Inter, orange accent), mocked in Figma — https://www.figma.com/design/PluZMghsLGEIUrmGqTEE3A (page 1).
 
 ### Backend — `C:\Users\lokej\OneDrive\Desktop\dev\estatement-analysis`
 
@@ -63,16 +72,37 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
 ## App Workflow
 
 ```
-1. User launches app → UploadScreen
-2. User picks a PDF + enters month ("Jan") → POST /upload
-3. Backend: Camelot extracts tables → Phase 1 clean → Phase 2 feature engineering
-   (merchant parsing, categorisation, statement_month assignment)
-4. Result DataFrame cached in memory keyed by session_id
-5. Frontend navigates to DashboardScreen (sessionId + month passed as constructor args)
-6. Each tab independently fetches its data on first load:
-   Tab 0 Summary  → GET /summary?session_id=...
-   Tab 1 Balance  → GET /candlestick?session_id=...&months=...
-   Tab 2 Heatmap  → GET /heatmap?session_id=...&month=2026-01
+1. App launches straight into DashboardScreen(sessionId: sessionId) — no upload gate.
+2. DashboardScreen fetches GET /summary in initState to populate the month list:
+     - HTTP 200 with ≥1 month → _DashState.ready; _selectedMonth defaults to the
+       MOST RECENT month if currently null or no longer present in the list.
+     - HTTP 404 ("no data found for session_id") → _DashState.empty — this is the
+       "zero statements" signal, not an error.
+     - any other failure/exception → _DashState.error (Retry button re-runs the fetch).
+3. body swaps on _state: loading → spinner, empty → DashboardEmptyState (own
+   "Add Statement" button), error → message + Retry, ready → month pills + 4 tabs.
+   A persistent "+ Add Statement" pill lives in the header above the month pills,
+   visible in both empty and ready states.
+4. Tapping "+ Add Statement" opens showAddStatementSheet() (widgets/add_statement_sheet.dart):
+   PDF picker only (no month/year fields) → POST /upload (fields: file, session_id).
+   On HTTP 200 the sheet pops with the derived month string (e.g. "2026-01").
+   On any failure (non-200 incl. 422, or connection exception) the sheet stays open,
+   the picked file is preserved, and the backend's `detail` is shown verbatim for 422s.
+5. Backend: PyPDF2 reads the statement's "Period: ... to ..." line to derive the
+   month/year itself (see backend CLAUDE.md) → Camelot Phase 1 → Phase 2 feature
+   engineering → single-month DataFrame, accumulated into the session store
+   (replaces any existing rows for that derived month, including BALANCE B/F).
+6. On sheet close with a non-null month: DashboardScreen re-runs the month fetch,
+   sets `_selectedMonth` to the returned month, and increments `_refreshToken`.
+7. Each tab fetches its own data, keyed off `_selectedMonth`:
+   Tab 0 Summary    → GET /summary?session_id=...
+   Tab 1 Balance    → GET /candlestick?session_id=...&months=...
+   Tab 2 Heatmap    → GET /heatmap?session_id=...&month=2026-01
+   Tab 3 Categories → GET /categories?session_id=...&month=2026-01
+   ALL FOUR tabs (including Summary) are keyed with
+   `ValueKey('${_selectedMonth}_$_refreshToken')` so every successful upload — a new
+   month OR a re-uploaded/replaced month — disposes/recreates all four tabs' State
+   and forces a refetch, even when `_selectedMonth` text itself hasn't changed.
 ```
 
 ---
@@ -84,8 +114,13 @@ All requests include `session_id` (build-time constant or user-generated string)
 
 ### `POST /upload`
 - Content-Type: `multipart/form-data`
-- Fields: `file` (PDF bytes), `month` (str e.g. "Jan"), `year` (int), `session_id` (str)
-- Response: `{"status": "ok", "session_id": "...", "rows": <int>}`
+- Fields: `file` (PDF bytes), `session_id` (str) — **no month/year fields**; the
+  statement month is derived from the PDF itself (see backend CLAUDE.md).
+- Response: `{"status": "ok", "session_id": "...", "rows": <int>, "month": "2026-01"}`
+- Errors: `422` with a human-friendly `detail` if the period can't be extracted or
+  resolves to more than one month; `500` for genuinely unexpected failures.
+- Uploading a statement for a month already present in the session **replaces**
+  that month's rows (not a duplicate-append).
 
 ### `GET /summary?session_id=`
 ```json
@@ -122,10 +157,13 @@ All requests include `session_id` (build-time constant or user-generated string)
 ```
 
 ### `GET /categories?session_id=&month=YYYY-MM`
+Response is bucketed down to exactly 4 keys (`leisure`, `drinks`, `food`, `necessities`) via `BUCKET_MAP` in the backend's `analytics.py`. These 4 buckets intentionally don't reconcile to total outgoing spend — several raw categories (retail, fintech, cash, miscellaneous, transfer_in/out, balance, uncategorised) are dropped by design.
 ```json
 {
-  "food": {"amount": -842.5, "count": 165},
-  "drinks": {"amount": -490.2, "count": 96}
+  "leisure": {"amount": -131.8, "count": 4},
+  "drinks": {"amount": -89.45, "count": 24},
+  "food": {"amount": -551.45, "count": 40},
+  "necessities": {"amount": -22.0, "count": 3}
 }
 ```
 
@@ -135,22 +173,31 @@ All requests include `session_id` (build-time constant or user-generated string)
 
 ### Screens
 
-| Screen | File | Role |
+| Screen/Widget | File | Role |
 |---|---|---|
-| UploadScreen | `lib/main.dart` | Entry gate: file picker + month input → POST /upload → navigate |
-| DashboardScreen | `screens/dashboard_screen.dart` | Animated bottom-nav tab host (IndexedStack) |
-| SummaryScreen | `screens/summary_screen.dart` | Monthly cashflow metric cards |
+| DashboardScreen | `screens/dashboard_screen.dart` | App root: animated bottom-nav tab host (IndexedStack), month pill switcher, header "+ Add Statement" entry, loading/empty/error/ready state machine |
+| DashboardEmptyState | `widgets/empty_state.dart` | Shown when a session has zero uploaded statements (HTTP 404 from /summary) |
+| showAddStatementSheet | `widgets/add_statement_sheet.dart` | Modal bottom sheet: PDF picker + upload, no month/year input |
+| SummaryScreen | `screens/summary_screen.dart` | Monthly cashflow metric cards + All/This-Month toggle |
 | CandlestickScreen | `screens/candlestick_screen.dart` | OHLC chart (custom-painted, hover tooltip) |
 | HeatmapScreen | `screens/heatmap_screen.dart` | Day-of-week × week grid, colour-coded by spend |
+| CategoriesScreen | `screens/categories_screen.dart` | 4-bucket spending breakdown (Leisure/Drinks/Food/Necessities) |
 
 ### State Management
 - `setState()` only — no BLoC, Provider, Riverpod, or any external library.
 - Each screen owns `_data`, `_isLoading`, `_error` as local state.
 - `IndexedStack` in DashboardScreen preserves tab state across switches.
 - Data passed between screens via constructor parameters.
+- `DashboardScreen` has no `month` constructor field. `_selectedMonth` is `String?`
+  (null until the first successful `/summary` fetch resolves a month list),
+  `_months` is `List<String>` (init `[]`). `_state` (`_DashState`: loading/empty/
+  error/ready) drives which body is shown. `_refreshToken` (int, init 0) is bumped
+  on every successful upload so the ValueKey on all 4 tabs changes even when
+  `_selectedMonth` text is unchanged (re-uploading the currently selected month).
 
 ### Navigation
-- `Navigator.pushReplacement` + `MaterialPageRoute` — no GoRouter or auto_route.
+- No upload-gate screen or pushed routes for the main flow — Dashboard is `MyApp.home` directly.
+- `showModalBottomSheet` for Add Statement — no GoRouter or auto_route.
 - No deep linking or URI-based routing.
 
 ### HTTP Calls

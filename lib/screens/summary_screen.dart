@@ -21,6 +21,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
   Map<String, dynamic>? _data;
   bool _isLoading = true;
   String? _error;
+  bool _thisMonthOnly = false;
 
   static const _bg = Color(0xFF0D0D0D);
   static const _surface = Color(0xFF1A1A1A);
@@ -131,9 +132,80 @@ class _SummaryScreenState extends State<SummaryScreen> {
           ),
           const SizedBox(height: 28),
 
+          // All / This Month toggle
+          _buildToggle(),
+          const SizedBox(height: 20),
+
           // Month cards
-          ...entries.map((entry) => _buildMonthCard(entry.key, entry.value)),
+          if (_thisMonthOnly)
+            _data!.containsKey(widget.month)
+                ? _buildMonthCard(widget.month, _data![widget.month])
+                : _buildNoDataCard(widget.month)
+          else
+            ...entries.map((entry) => _buildMonthCard(entry.key, entry.value)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildToggle() {
+    return Row(
+      children: [
+        _togglePill('All', !_thisMonthOnly, () {
+          setState(() => _thisMonthOnly = false);
+        }),
+        const SizedBox(width: 8),
+        _togglePill('This Month', _thisMonthOnly, () {
+          setState(() => _thisMonthOnly = true);
+        }),
+      ],
+    );
+  }
+
+  Widget _togglePill(String label, bool isSelected, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? _orange : _surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? _orange : const Color(0xFF2A2A2A),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Lato',
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: isSelected ? _textPrimary : _textSecondary,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoDataCard(String month) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFF2A2A2A), width: 1),
+      ),
+      child: Text(
+        'No data for this month',
+        style: const TextStyle(
+          fontFamily: 'Lato',
+          fontSize: 13,
+          color: _textSecondary,
+        ),
       ),
     );
   }
