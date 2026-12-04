@@ -43,8 +43,13 @@ lib/
     add_statement_sheet.dart # showAddStatementSheet() — PDF picker + upload bottom sheet, no month/year fields
 assets/
   icon/icon.png          # 1024×1024 app icon
+android/                 # flutter android platform folder
+docs/
+  archive/               # superseded design plans (ivory/aubergine, almond & cherry, old direction briefs) — do not build from these
 pubspec.yaml
 ```
+
+Chosen redesign direction: **Premium Fintech Dark** (Inter, orange accent), mocked in Figma — https://www.figma.com/design/PluZMghsLGEIUrmGqTEE3A (page 1).
 
 ### Backend — `C:\Users\lokej\OneDrive\Desktop\dev\estatement-analysis`
 
