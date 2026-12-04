@@ -50,6 +50,7 @@ pubspec.yaml
 ```
 
 Chosen redesign direction: **Premium Fintech Dark** (Inter, orange accent), mocked in Figma — https://www.figma.com/design/PluZMghsLGEIUrmGqTEE3A (page 1).
+Spec (source of truth for the redesign): `docs/superpowers/specs/2026-12-04-premium-fintech-dark-design.md`.
 
 ### Backend — `C:\Users\lokej\OneDrive\Desktop\dev\estatement-analysis`
 
