@@ -249,3 +249,19 @@ Font: Lato (set in `ThemeData`). Charts are fully custom-painted — no `fl_char
 - **No typed models:** Flutter uses `Map<String, dynamic>` throughout — consider adding model classes for larger feature sets.
 - **Color token duplication:** Same palette constants repeated in every screen — consider centralising in a `theme.dart`.
 - **Sync PDF processing:** Camelot extraction is synchronous and can be slow on large statements.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on lokejer/bankbuddy, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created lazily when terms or decisions get settled. See `docs/agents/domain.md`.
