@@ -252,7 +252,7 @@ Font: Lato (set in `ThemeData`). Charts are fully custom-painted — no `fl_char
 
 ---
 
-## Agent skills
+## Issue tracking and agent docs
 
 ### Issue tracker
 
@@ -260,7 +260,7 @@ Issues live in GitHub Issues on lokejer/bankbuddy, managed with the `gh` CLI. Se
 
 ### Triage labels
 
-Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+Triage: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. Work phases: phase-a/b/c. The redesign is tracked in issue #15 (sub-issues #2 to #14). See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
