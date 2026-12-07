@@ -32,14 +32,27 @@ class _AddStatementSheetState extends State<_AddStatementSheet> {
   String? _error;
 
   Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-      withData: true,
-    );
-    if (result != null && mounted) {
+    final FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+        withData: true,
+      );
+    } catch (_) {
+      // some android file providers refuse to hand the file over (samsung blocks pdfs
+      // saved by other apps when picked from the downloads view), so explain instead of failing silently
+      if (mounted) {
+        setState(() {
+          _error = "Couldn't open that file. Try Browse, then the ☰ menu, then your phone's storage, then Download.";
+        });
+      }
+      return;
+    }
+    final picked = result?.files.single;
+    if (picked != null && mounted) {
       setState(() {
-        _pickedFile = result.files.single;
+        _pickedFile = picked;
         _error = null;
       });
     }

@@ -122,6 +122,9 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
    uploaded months. The floating glass tab bar navigates the four tabs.
 4. Tapping the add button opens showAddStatementSheet() (widgets/add_statement_sheet.dart):
    PDF picker only (no month/year fields) → POST /upload (fields: file, session_id).
+   If the picker itself throws (Samsung refuses PDFs saved by other apps, such as
+   Google Drive, when picked from the Downloads view), the sheet shows a hint to
+   browse via the phone's storage root instead.
    On HTTP 200 the sheet pops with the derived month string (e.g. "2026-01").
    On any failure (non-200 incl. 422, or connection exception) the sheet stays open,
    the picked file is preserved, and the backend's `detail` is shown verbatim for 422s.
@@ -130,7 +133,8 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
    engineering → single-month DataFrame, accumulated into the session store
    (replaces any existing rows for that derived month, including BALANCE B/F).
 6. On successful upload, DashboardScreen refreshes the month list, sets _month
-   to the returned month, clears _allMode, and increments _refreshToken.
+   to the returned month if the refreshed list contains it, clears _allMode,
+   and increments _refreshToken.
 7. Each tab receives api, selection, and months. All mode loads every month.
    Summary uses GET /summary and aggregates the returned months in All mode.
    Balance sends the selected months as a comma-separated list to GET /candlestick.
