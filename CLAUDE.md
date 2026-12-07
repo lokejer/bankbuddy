@@ -6,7 +6,7 @@
 
 ## Overview
 
-BankBuddy is a personal finance app for analysing UOB bank eStatements. The Dashboard is the app's root screen. The user adds a PDF statement via the "+ Add Statement" bottom sheet; the backend derives the statement month from the PDF itself, parses, cleans, and categorises every transaction, and accumulates it alongside any previously uploaded months; the Flutter frontend visualises the results as an interactive summary, OHLC candlestick chart, weekly spending heatmap, and bucketed category breakdown, switchable by month.
+BankBuddy is a personal finance app for analysing UOB bank eStatements. The Dashboard opens an Add Statement sheet for PDF uploads. The backend derives the month from the statement, parses and categorises the transactions, and stores them alongside previously uploaded months. Summary, Balance (`balance_screen.dart`), Heatmap, and Categories show the results for a selected month or all uploaded months.
 
 ---
 
@@ -14,7 +14,7 @@ BankBuddy is a personal finance app for analysing UOB bank eStatements. The Dash
 
 | Layer | Technology |
 |---|---|
-| Frontend | Flutter ^3.11.1 (Dart), package name `estatement_app` |
+| Frontend | Flutter with Dart ^3.11.1, package name `estatement_app` |
 | HTTP client | `package:http ^1.2.0` |
 | File picker | `file_picker ^10.3.10` |
 | Backend | Python, FastAPI + Uvicorn |
@@ -26,23 +26,53 @@ BankBuddy is a personal finance app for analysing UOB bank eStatements. The Dash
 
 ## Repository Layout
 
-### Frontend — `c:\Users\lokej\Projects\bankbuddy`
+### Frontend — this repository
 
 ```
 lib/
-  main.dart              # app entry point — home is DashboardScreen directly
-  config.dart            # reads dart-define env vars (2 lines)
+  main.dart                  # builds the app theme and opens DashboardScreen
+  config.dart                # reads dart-define values
+  core/
+    api_client.dart          # backend requests and ApiException
+    format.dart              # date and money formatting
+    selection.dart           # month and All selections
+  models/
+    balance.dart
+    categories.dart
+    heatmap.dart
+    summary.dart
   screens/
-    dashboard_screen.dart   # app root: tab host + month switcher + add-statement entry, animated bottom nav
-    summary_screen.dart     # monthly cashflow cards + All/This-Month toggle
-    candlestick_screen.dart # OHLC balance chart
-    heatmap_screen.dart     # weekly spend grid
-    categories_screen.dart  # 4-bucket spending breakdown
+    dashboard_screen.dart    # header, month selection, and tab host
+    summary_screen.dart      # cashflow and month breakdown
+    balance_screen.dart      # OHLC balance chart
+    heatmap_screen.dart      # weekly spend grids
+    categories_screen.dart   # category donut and ranked bars
+  theme/
+    app_colors.dart
+    app_text.dart
+    app_theme.dart
   widgets/
-    empty_state.dart        # DashboardEmptyState — shown when a session has zero statements
-    add_statement_sheet.dart # showAddStatementSheet() — PDF picker + upload bottom sheet, no month/year fields
+    add_statement_sheet.dart
+    app_header.dart
+    async_view.dart
+    balance_chart.dart
+    delta.dart
+    donut_chart.dart
+    empty_state.dart
+    glass_tab_bar.dart
+    hero_block.dart
+    list_row.dart
+    month_popover.dart
+    month_switcher.dart
+    primary_button.dart
+    stat_row.dart
+    tab_page.dart
+    view_states.dart
 assets/
-  icon/icon.png          # 1024×1024 app icon
+  fonts/                     # Inter font files and license
+  icon/icon.png              # 1024×1024 app icon
+test/
+  support/fake_api.dart       # fake API for widget tests
 android/                 # flutter android platform folder
 docs/
   archive/               # superseded design plans (ivory/aubergine, almond & cherry, old direction briefs) — do not build from these
@@ -73,18 +103,15 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
 ## App Workflow
 
 ```
-1. App launches straight into DashboardScreen(sessionId: sessionId) — no upload gate.
-2. DashboardScreen fetches GET /summary in initState to populate the month list:
-     - HTTP 200 with ≥1 month → _DashState.ready; _selectedMonth defaults to the
-       MOST RECENT month if currently null or no longer present in the list.
-     - HTTP 404 ("no data found for session_id") → _DashState.empty — this is the
-       "zero statements" signal, not an error.
-     - any other failure/exception → _DashState.error (Retry button re-runs the fetch).
-3. body swaps on _state: loading → spinner, empty → DashboardEmptyState (own
-   "Add Statement" button), error → message + Retry, ready → month pills + 4 tabs.
-   A persistent "+ Add Statement" pill lives in the header above the month pills,
-   visible in both empty and ready states.
-4. Tapping "+ Add Statement" opens showAddStatementSheet() (widgets/add_statement_sheet.dart):
+1. MyApp opens DashboardScreen(api: api), using config.dart to build the default ApiClient.
+2. DashboardScreen fetches GET /summary in initState to populate the month list.
+   A nonempty list enters the ready state and defaults _month to the newest month
+   when the previous selection is missing. An empty list or HTTP 404 enters the
+   empty state. Other failures enter the error state with a Retry action.
+3. The header shows the wordmark and add button in the empty and ready states.
+   When ready, the Month / All switcher in the header replaces the month pills
+   and the floating glass tab bar navigates the four tabs.
+4. Tapping the add button opens showAddStatementSheet() (widgets/add_statement_sheet.dart):
    PDF picker only (no month/year fields) → POST /upload (fields: file, session_id).
    On HTTP 200 the sheet pops with the derived month string (e.g. "2026-01").
    On any failure (non-200 incl. 422, or connection exception) the sheet stays open,
@@ -93,17 +120,15 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
    month/year itself (see backend CLAUDE.md) → Camelot Phase 1 → Phase 2 feature
    engineering → single-month DataFrame, accumulated into the session store
    (replaces any existing rows for that derived month, including BALANCE B/F).
-6. On sheet close with a non-null month: DashboardScreen re-runs the month fetch,
-   sets `_selectedMonth` to the returned month, and increments `_refreshToken`.
-7. Each tab fetches its own data, keyed off `_selectedMonth`:
-   Tab 0 Summary    → GET /summary?session_id=...
-   Tab 1 Balance    → GET /candlestick?session_id=...&months=...
-   Tab 2 Heatmap    → GET /heatmap?session_id=...&month=2026-01
-   Tab 3 Categories → GET /categories?session_id=...&month=2026-01
-   ALL FOUR tabs (including Summary) are keyed with
-   `ValueKey('${_selectedMonth}_$_refreshToken')` so every successful upload — a new
-   month OR a re-uploaded/replaced month — disposes/recreates all four tabs' State
-   and forces a refetch, even when `_selectedMonth` text itself hasn't changed.
+6. On successful upload, DashboardScreen refreshes the month list, sets _month
+   to the returned month, clears _allMode, and increments _refreshToken.
+7. Each tab receives api, selection, and months. All mode loads every month.
+   Summary uses GET /summary and aggregates the returned months in All mode.
+   Balance sends the selected months as a comma-separated list to GET /candlestick.
+   Heatmap and Categories call GET /heatmap and GET /categories respectively,
+   sending one request per selected month in parallel in All mode.
+   Each tab uses ValueKey('<tab>_<selection.key>_<refreshToken>') to reload on
+   selection changes and successful uploads, including replacements.
 ```
 
 ---
@@ -148,9 +173,11 @@ All requests include `session_id` (build-time constant or user-generated string)
 ```
 
 ### `GET /heatmap?session_id=&month=YYYY-MM`
+Week keys use pandas weekly periods, such as `"2026-01-27/2026-02-02"`. The Flutter parser also accepts the legacy `Week_` prefix.
+
 ```json
 {
-  "Week_2026-01-27": {
+  "2026-01-27/2026-02-02": {
     "Monday": -45.0, "Tuesday": 0.0, "Wednesday": -12.5,
     "Thursday": 0.0, "Friday": -88.0, "Saturday": -30.0, "Sunday": 0.0
   }
@@ -176,52 +203,36 @@ Response is bucketed down to exactly 4 keys (`leisure`, `drinks`, `food`, `neces
 
 | Screen/Widget | File | Role |
 |---|---|---|
-| DashboardScreen | `screens/dashboard_screen.dart` | App root: animated bottom-nav tab host (IndexedStack), month pill switcher, header "+ Add Statement" entry, loading/empty/error/ready state machine |
-| DashboardEmptyState | `widgets/empty_state.dart` | Shown when a session has zero uploaded statements (HTTP 404 from /summary) |
+| DashboardScreen | `screens/dashboard_screen.dart` | Header, Month / All switcher, and IndexedStack with floating glass tab bar |
+| DashboardEmptyState | `widgets/empty_state.dart` | Shown when /summary returns HTTP 404 or an empty month list |
 | showAddStatementSheet | `widgets/add_statement_sheet.dart` | Modal bottom sheet: PDF picker + upload, no month/year input |
-| SummaryScreen | `screens/summary_screen.dart` | Monthly cashflow metric cards + All/This-Month toggle |
-| CandlestickScreen | `screens/candlestick_screen.dart` | OHLC chart (custom-painted, hover tooltip) |
-| HeatmapScreen | `screens/heatmap_screen.dart` | Day-of-week × week grid, colour-coded by spend |
-| CategoriesScreen | `screens/categories_screen.dart` | 4-bucket spending breakdown (Leisure/Drinks/Food/Necessities) |
+| SummaryScreen | `screens/summary_screen.dart` | Cashflow metrics, deltas, and selectable month rows |
+| BalanceScreen | `screens/balance_screen.dart` | Custom-painted OHLC chart with a scrub tooltip |
+| HeatmapScreen | `screens/heatmap_screen.dart` | Weekly grids with a shared spend scale and stacked months in All mode |
+| CategoriesScreen | `screens/categories_screen.dart` | Four spending buckets shown in a donut and matching ranked bars |
 
 ### State Management
-- `setState()` only — no BLoC, Provider, Riverpod, or any external library.
-- Each screen owns `_data`, `_isLoading`, `_error` as local state.
+- Stateful widgets use `setState()`. The four tabs are `StatelessWidget`s and load through `AsyncView`, which handles loading, errors, and retry.
 - `IndexedStack` in DashboardScreen preserves tab state across switches.
-- Data passed between screens via constructor parameters.
-- `DashboardScreen` has no `month` constructor field. `_selectedMonth` is `String?`
-  (null until the first successful `/summary` fetch resolves a month list),
-  `_months` is `List<String>` (init `[]`). `_state` (`_DashState`: loading/empty/
-  error/ready) drives which body is shown. `_refreshToken` (int, init 0) is bumped
-  on every successful upload so the ValueKey on all 4 tabs changes even when
-  `_selectedMonth` text is unchanged (re-uploading the currently selected month).
+- DashboardScreen holds `_months`, the remembered `_month`, the `_allMode` flag,
+  the active `_tabIndex`, and the upload `_refreshToken`. Its `_state` determines
+  whether to show loading, empty, error, or ready content.
 
 ### Navigation
-- No upload-gate screen or pushed routes for the main flow — Dashboard is `MyApp.home` directly.
-- `showModalBottomSheet` for Add Statement — no GoRouter or auto_route.
+- Dashboard is the app's home. The four tabs switch within that screen.
+- Add Statement opens with `showModalBottomSheet`. The anchored month popover opens with `showGeneralDialog`.
 - No deep linking or URI-based routing.
 
 ### HTTP Calls
-- All calls use `package:http` directly inside `initState()` — no service layer abstraction.
-- Error handling: HTTP 200 = success; any other status shows `response.body` as error text.
-- Network exceptions caught and displayed as "Connection error: $e".
+- All backend calls go through `ApiClient` (`lib/core/api_client.dart`), which accepts an injectable `http.Client`.
+- HTTP and connection failures raise `ApiException`. HTTP error messages use the backend's `detail` when present.
+- Each tab loads typed data through `AsyncView`.
 
-### Theme Tokens (hardcoded as `static const` in each screen — intentional duplication for now)
+### Theme Tokens
 
-| Token | Value | Usage |
-|---|---|---|
-| `_bg` | `#0D0D0D` | Page background |
-| `_surface` | `#1A1A1A` | Card/container |
-| `_surfaceElevated` | `#222222` | Elevated areas |
-| `_border` | `#2A2A2A` | Container borders |
-| `_orange` | `#FF6B00` | Primary accent (buttons, highlights) |
-| `_textPrimary` | `#FFFFFF` | Main text |
-| `_textSecondary` | `#888888` | Muted text |
-| `_errorRed` | `#FF3B3B` | Errors / down candles |
-| `_candleUp` | `#00C076` | Up candles (balance gain) |
-| `_neutral` | `#3A3A3A` | No-activity candle |
+See `lib/theme/app_colors.dart` for colour tokens and the [redesign spec](docs/superpowers/specs/2026-12-04-premium-fintech-dark-design.md) for their intended use.
 
-Font: Lato (set in `ThemeData`). Charts are fully custom-painted — no `fl_chart` or similar library.
+`lib/theme/app_text.dart` defines typography. Inter (400, 500, 600) is bundled from `assets/fonts/`. Money styles use tabular digits. The balance and donut charts are custom-painted.
 
 ---
 
@@ -246,8 +257,7 @@ Font: Lato (set in `ThemeData`). Charts are fully custom-painted — no `fl_char
 - **Session persistence:** In-memory store lost on backend restart; needs Redis or DB.
 - **Hardcoded allowance detection:** `is_allowance` only flags transfers from "wei keen" ≥ $100 — not flexible.
 - **Dropped rows:** Cashback ("Misc CR-Debit Card") and Interest Credit rows are dropped in `process_statement.py` lines 247-253 — must be reconsidered before production.
-- **No typed models:** Flutter uses `Map<String, dynamic>` throughout — consider adding model classes for larger feature sets.
-- **Color token duplication:** Same palette constants repeated in every screen — consider centralising in a `theme.dart`.
+- **All mode request volume.** Heatmap and Categories make one request per month. Consider a backend all-months option past about 12 months.
 - **Sync PDF processing:** Camelot extraction is synchronous and can be slow on large statements.
 
 ---
