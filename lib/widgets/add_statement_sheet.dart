@@ -44,7 +44,7 @@ class _AddStatementSheetState extends State<_AddStatementSheet> {
       // saved by other apps when picked from the downloads view), so explain instead of failing silently
       if (mounted) {
         setState(() {
-          _error = "Couldn't open that file. Try Browse, then the ☰ menu, then your phone's storage, then Download.";
+          _error = "Couldn't open that file. Tap Browse and pick it from Documents instead of Downloads.";
         });
       }
       return;

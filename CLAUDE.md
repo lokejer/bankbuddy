@@ -124,7 +124,7 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
    PDF picker only (no month/year fields) → POST /upload (fields: file, session_id).
    If the picker itself throws (Samsung refuses PDFs saved by other apps, such as
    Google Drive, when picked from the Downloads view), the sheet shows a hint to
-   browse via the phone's storage root instead.
+   pick the file from Documents instead.
    On HTTP 200 the sheet pops with the derived month string (e.g. "2026-01").
    On any failure (non-200 incl. 422, or connection exception) the sheet stays open,
    the picked file is preserved, and the backend's `detail` is shown verbatim for 422s.
