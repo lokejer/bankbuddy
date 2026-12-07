@@ -1,0 +1,18 @@
+import 'package:flutter/material.dart';
+
+import '../core/api_client.dart';
+import '../core/selection.dart';
+import '../theme/app_text.dart';
+import '../widgets/tab_page.dart';
+
+// stub, replaced in task 10
+class BalanceScreen extends StatelessWidget {
+  const BalanceScreen({super.key, required this.api, required this.selection, required this.months});
+
+  final ApiClient api;
+  final Selection selection;
+  final List<String> months;
+
+  @override
+  Widget build(BuildContext context) => const TabPage(children: [Text('Balance stub', style: AppText.label)]);
+}

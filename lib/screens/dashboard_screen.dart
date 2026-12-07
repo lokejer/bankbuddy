@@ -1,67 +1,49 @@
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
+import 'dart:math' as math;
 
-import '../config.dart';
-import '../widgets/empty_state.dart';
+import 'package:flutter/material.dart';
+
+import '../core/api_client.dart';
+import '../core/format.dart';
+import '../core/selection.dart';
+import '../theme/app_colors.dart';
 import '../widgets/add_statement_sheet.dart';
-import 'summary_screen.dart';
-import 'candlestick_screen.dart';
-import 'heatmap_screen.dart';
+import '../widgets/app_header.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/glass_tab_bar.dart';
+import '../widgets/month_popover.dart';
+import '../widgets/month_switcher.dart';
+import '../widgets/view_states.dart';
+import 'balance_screen.dart';
 import 'categories_screen.dart';
+import 'heatmap_screen.dart';
+import 'summary_screen.dart';
 
 enum _DashState { loading, empty, error, ready }
 
 class DashboardScreen extends StatefulWidget {
-  final String sessionId;
-  const DashboardScreen({super.key, required this.sessionId});
+  const DashboardScreen({super.key, required this.api});
+
+  final ApiClient api;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  int _selectedIndex = 0;
-  String? _selectedMonth;
-  List<String> _months = [];
+  final _switcherKey = GlobalKey();
+
   _DashState _state = _DashState.loading;
+  List<String> _months = [];
+
+  // the month is remembered while all is active so the month segment can return to it
+  String? _month;
+  bool _allMode = false;
+  int _tabIndex = 0;
+
+  // bumped after every upload so tabs refetch even when the selection text is unchanged
   int _refreshToken = 0;
 
-  static const _bg = Color(0xFF0D0D0D);
-  static const _surface = Color(0xFF1A1A1A);
-  static const _border = Color(0xFF2A2A2A);
-  static const _orange = Color(0xFFFF6B00);
-  static const _textSecondary = Color(0xFF888888);
-  static const _textPrimary = Color(0xFFFFFFFF);
-  static const _errorRed = Color(0xFFFF3B3B);
-
-  // Nav bar geometry — keep in sync with the Container height/padding
-  static const _navBarHeight = 64.0;
-  static const _pillWidth = 72.0;
-  static const _pillHeight = 46.0;
-
-  static const _tabs = [
-    (icon: Icons.grid_view_rounded, label: 'Summary'),
-    (icon: Icons.candlestick_chart_rounded, label: 'Balance'),
-    (icon: Icons.grid_on_rounded, label: 'Heatmap'),
-    (icon: Icons.pie_chart_rounded, label: 'Spending'),
-  ];
-
-  static const _monthNames = [
-    '',
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
+  Selection get _selection => _allMode ? const AllSelection() : MonthSelection(_month!);
 
   @override
   void initState() {
@@ -72,365 +54,141 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _fetchMonths() async {
     setState(() => _state = _DashState.loading);
     try {
-      final response = await http.get(
-        Uri.parse('$baseUrl/summary?session_id=${widget.sessionId}'),
-      );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final months = data.keys.toList()..sort();
-        setState(() {
-          _months = months;
-          if (_selectedMonth == null || !_months.contains(_selectedMonth)) {
-            _selectedMonth = _months.isNotEmpty ? _months.last : null;
-          }
-          _state = _months.isEmpty ? _DashState.empty : _DashState.ready;
-        });
-      } else if (response.statusCode == 404) {
-        // No statements uploaded for this session yet — not an error.
-        setState(() {
+      final summary = await widget.api.fetchSummary();
+      if (!mounted) return;
+      setState(() {
+        _months = summary.keys.toList();
+        // default to the newest month and drop a remembered month that no longer exists
+        if (_month == null || !_months.contains(_month)) {
+          _month = _months.isEmpty ? null : _months.last;
+        }
+        _state = _months.isEmpty ? _DashState.empty : _DashState.ready;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        // a 404 means the session has no statements yet, which is the empty state and not an error
+        if (e.statusCode == 404) {
           _months = [];
-          _selectedMonth = null;
+          _month = null;
           _state = _DashState.empty;
-        });
-      } else {
-        setState(() => _state = _DashState.error);
-      }
+        } else {
+          _state = _DashState.error;
+        }
+      });
     } catch (_) {
-      setState(() => _state = _DashState.error);
+      if (mounted) setState(() => _state = _DashState.error);
     }
   }
 
   Future<void> _onAddStatement() async {
-    final month = await showAddStatementSheet(
-      context,
-      sessionId: widget.sessionId,
-    );
-    if (month == null) return;
-
+    final month = await showAddStatementSheet(context, api: widget.api);
+    if (month == null || !mounted) return;
     await _fetchMonths();
+    if (!mounted) return;
     setState(() {
-      _selectedMonth = month;
+      _month = month;
+      _allMode = false;
       _refreshToken++;
     });
   }
 
-  String _formatMonth(String yyyyMm) {
-    final parts = yyyyMm.split('-');
-    if (parts.length != 2) return yyyyMm;
-    final year = parts[0];
-    final monthInt = int.tryParse(parts[1]) ?? 0;
-    if (monthInt < 1 || monthInt > 12) return yyyyMm;
-    return '${_monthNames[monthInt]} $year';
+  void _selectMonth(String month) {
+    setState(() {
+      _month = month;
+      _allMode = false;
+    });
+  }
+
+  Future<void> _onMonthTap() async {
+    // from all, the month segment just switches back, the list only opens in month mode
+    if (_allMode) {
+      setState(() => _allMode = false);
+      return;
+    }
+    final box = _switcherKey.currentContext!.findRenderObject()! as RenderBox;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final picked = await showMonthPopover(
+      context,
+      anchor: anchor,
+      months: _months,
+      selected: _month!,
+      anchorChild: _switcher(open: true),
+    );
+    if (picked != null && mounted) _selectMonth(picked);
+  }
+
+  Widget _switcher({bool open = false}) {
+    return MonthSwitcher(
+      monthLabel: monthShort(_month!),
+      allActive: _allMode,
+      open: open,
+      onMonthTap: _onMonthTap,
+      onAllTap: () => setState(() => _allMode = true),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final showHeader = _state == _DashState.empty || _state == _DashState.ready;
     return Scaffold(
-      backgroundColor: _bg,
-      body: Column(
-        children: [
-          if (_state == _DashState.empty || _state == _DashState.ready)
-            _buildHeader(),
-          if (_state == _DashState.ready) _buildMonthSwitcher(),
-          Expanded(child: _buildBody()),
-        ],
-      ),
-      bottomNavigationBar: _state == _DashState.ready
-          ? _buildBottomNav()
-          : null,
+      backgroundColor: AppColors.bg,
+      body: Stack(children: [
+        SafeArea(
+          bottom: false,
+          child: Column(children: [
+            if (showHeader)
+              AppHeader(
+                onAdd: _onAddStatement,
+                switcher: _state == _DashState.ready
+                    ? KeyedSubtree(key: _switcherKey, child: _switcher())
+                    : null,
+              ),
+            Expanded(child: _body()),
+          ]),
+        ),
+        if (_state == _DashState.ready)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: math.max(MediaQuery.paddingOf(context).bottom, 16),
+            child: GlassTabBar(
+              items: dashboardTabs,
+              index: _tabIndex,
+              onChanged: (i) => setState(() => _tabIndex = i),
+            ),
+          ),
+      ]),
     );
   }
 
-  Widget _buildBody() {
+  Widget _body() {
     switch (_state) {
       case _DashState.loading:
-        return const Center(
-          child: CircularProgressIndicator(color: _orange),
-        );
+        return const LoadingPlaceholder();
       case _DashState.empty:
         return DashboardEmptyState(onAdd: _onAddStatement);
       case _DashState.error:
-        return _buildErrorState();
+        return ErrorRetry(
+          message: "Couldn't load your dashboard. Check your connection and try again.",
+          onRetry: _fetchMonths,
+        );
       case _DashState.ready:
-        final month = _selectedMonth!;
-        final tabKey = ValueKey('${month}_$_refreshToken');
-        final screens = [
+        final selection = _selection;
+        // each tab gets its own key, siblings in one stack must not share a key
+        String key(String tab) => '${tab}_${selection.key}_$_refreshToken';
+        return IndexedStack(index: _tabIndex, children: [
           SummaryScreen(
-            key: tabKey,
-            sessionId: widget.sessionId,
-            month: month,
+            key: ValueKey(key('summary')),
+            api: widget.api,
+            selection: selection,
+            months: _months,
+            onSelectMonth: _selectMonth,
           ),
-          CandlestickScreen(
-            key: tabKey,
-            sessionId: widget.sessionId,
-            month: month,
-          ),
-          HeatmapScreen(key: tabKey, sessionId: widget.sessionId, month: month),
-          CategoriesScreen(
-            key: tabKey,
-            sessionId: widget.sessionId,
-            month: month,
-          ),
-        ];
-        return IndexedStack(index: _selectedIndex, children: screens);
+          BalanceScreen(key: ValueKey(key('balance')), api: widget.api, selection: selection, months: _months),
+          HeatmapScreen(key: ValueKey(key('heatmap')), api: widget.api, selection: selection, months: _months),
+          CategoriesScreen(key: ValueKey(key('categories')), api: widget.api, selection: selection, months: _months),
+        ]);
     }
-  }
-
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: _errorRed,
-              size: 40,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              "Couldn't load your dashboard",
-              style: TextStyle(
-                fontFamily: 'Lato',
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: _textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Check your connection and try again.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Lato',
-                fontSize: 13,
-                color: _textSecondary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _fetchMonths,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _orange,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: const Text(
-                'Retry',
-                style: TextStyle(
-                  fontFamily: 'Lato',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'BankBuddy',
-              style: TextStyle(
-                fontFamily: 'Lato',
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: _textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-            GestureDetector(
-              onTap: _onAddStatement,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: _orange.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: _orange.withOpacity(0.3)),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.add_rounded, size: 16, color: _orange),
-                    SizedBox(width: 6),
-                    Text(
-                      'Add Statement',
-                      style: TextStyle(
-                        fontFamily: 'Lato',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: _orange,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBottomNav() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-      child: Container(
-        height: _navBarHeight,
-        decoration: BoxDecoration(
-          color: _surface,
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: const Color(0xFF2A2A2A), width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.4),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final tabWidth = constraints.maxWidth / _tabs.length;
-
-            // Pill left offset: centre the pill within the current tab slot
-            final pillLeft =
-                _selectedIndex * tabWidth + (tabWidth - _pillWidth) / 2;
-
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                // Sliding orange background pill
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 280),
-                  curve: Curves.easeInOutCubic,
-                  left: pillLeft,
-                  top: (_navBarHeight - _pillHeight) / 2,
-                  child: Container(
-                    width: _pillWidth,
-                    height: _pillHeight,
-                    decoration: BoxDecoration(
-                      color: _orange.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                  ),
-                ),
-
-                // Tab items sit on top of the pill
-                Row(
-                  children: List.generate(_tabs.length, (i) {
-                    final isSelected = _selectedIndex == i;
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _selectedIndex = i),
-                        behavior: HitTestBehavior.opaque,
-                        child: SizedBox(
-                          height: _navBarHeight,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 200),
-                                child: Icon(
-                                  _tabs[i].icon,
-                                  key: ValueKey(isSelected),
-                                  color: isSelected
-                                      ? _orange
-                                      : _textSecondary,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 200),
-                                style: TextStyle(
-                                  fontFamily: 'Lato',
-                                  fontSize: 10,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isSelected
-                                      ? _orange
-                                      : _textSecondary,
-                                  letterSpacing: 0.3,
-                                ),
-                                child: Text(_tabs[i].label),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMonthSwitcher() {
-    return SafeArea(
-      bottom: false,
-      child: SizedBox(
-        height: 48,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-          children: _months.map((m) {
-            final isSelected = m == _selectedMonth;
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: GestureDetector(
-                onTap: () => setState(() => _selectedMonth = m),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected ? _orange : _surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isSelected ? _orange : _border,
-                    ),
-                  ),
-                  child: Text(
-                    _formatMonth(m),
-                    style: TextStyle(
-                      fontFamily: 'Lato',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: isSelected ? _textPrimary : _textSecondary,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
   }
 }
