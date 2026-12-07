@@ -41,4 +41,17 @@ abstract final class AppColors {
   static const onTooltip = Color(0xFFF5F2EF);
   static const onTooltip2 = Color(0xFF9B9590);
   static const scrim = Color(0xFF000000);
+
+  // the brighter top fill catches the light
+  static const glassFillTop = Color(0x24FFFFFF);
+  // the faint bottom fill lets content show through
+  static const glassFillBottom = Color(0x0DFFFFFF);
+  // the top rim defines the lit edge
+  static const glassRimTop = Color(0x52FFFFFF);
+  // the bottom rim recedes into the background
+  static const glassRimBottom = Color(0x0FFFFFFF);
+  // the lozenge marks the active tab
+  static const glassLozenge = Color(0x1FFFFFFF);
+  // the shadow separates the bar from scrolling content
+  static const glassShadow = Color(0x73000000);
 }

@@ -35,6 +35,12 @@ void main() {
     expect(rows.first.fraction, 1.0);
   });
 
+  testWidgets('October necessities uses a singular transaction count', (tester) async {
+    await _pump(tester, const MonthSelection('2025-10'));
+    final necessities = find.ancestor(of: find.text('Necessities'), matching: find.byType(CategoryRow));
+    expect(find.descendant(of: necessities, matching: find.text('1 transaction')), findsOneWidget);
+  });
+
   testWidgets('all mode merges months and re-ranks', (tester) async {
     await _pump(tester, const AllSelection());
     expect(find.text(r'$754.70'), findsOneWidget);

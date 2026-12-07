@@ -72,9 +72,18 @@ assets/
   fonts/                     # Inter font files and license
   icon/icon.png              # 1024×1024 app icon
 test/
+  core/
+  models/
+  screens/
+  theme/
+  widgets/
   support/fake_api.dart       # fake API for widget tests
 android/                 # flutter android platform folder
 docs/
+  agents/
+  superpowers/
+    specs/
+    plans/
   archive/               # superseded design plans (ivory/aubergine, almond & cherry, old direction briefs) — do not build from these
 pubspec.yaml
 ```
@@ -109,8 +118,8 @@ tables/                  # extracted CSVs (auto-generated, gitignored)
    when the previous selection is missing. An empty list or HTTP 404 enters the
    empty state. Other failures enter the error state with a Retry action.
 3. The header shows the wordmark and add button in the empty and ready states.
-   When ready, the Month / All switcher in the header replaces the month pills
-   and the floating glass tab bar navigates the four tabs.
+   When ready, the header switcher lets you choose a single month or view all
+   uploaded months. The floating glass tab bar navigates the four tabs.
 4. Tapping the add button opens showAddStatementSheet() (widgets/add_statement_sheet.dart):
    PDF picker only (no month/year fields) → POST /upload (fields: file, session_id).
    On HTTP 200 the sheet pops with the derived month string (e.g. "2026-01").

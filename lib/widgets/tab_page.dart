@@ -11,7 +11,12 @@ class TabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, 8, AppSpace.gutter, AppSpace.tabBarClearance),
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.gutter,
+        8,
+        AppSpace.gutter,
+        AppSpace.tabBarBottom(context) + AppSpace.tabBarHeight + 30,
+      ),
       children: children,
     );
   }

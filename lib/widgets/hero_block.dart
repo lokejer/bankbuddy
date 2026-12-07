@@ -17,7 +17,7 @@ class HeroBlock extends StatelessWidget {
       children: [
         Text(label, style: AppText.label),
         const SizedBox(height: 6),
-        figure,
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: figure),
         if (footer != null) ...[const SizedBox(height: 6), footer!],
       ],
     );

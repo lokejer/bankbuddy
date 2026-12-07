@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
@@ -10,8 +12,8 @@ abstract final class AppSpace {
   static const rowHeight = 54.0;
   static const radiusButton = 14.0;
   static const tabBarHeight = 64.0;
-  // content scrolls under the floating tab bar, this padding lets the last row clear it
-  static const tabBarClearance = 110.0;
+
+  static double tabBarBottom(BuildContext context) => math.max(MediaQuery.paddingOf(context).bottom, 16.0);
 }
 
 ThemeData buildAppTheme() {

@@ -61,6 +61,8 @@ class _AddStatementSheetState extends State<_AddStatementSheet> {
     } on ApiException catch (e) {
       // the sheet stays open and keeps the file so the user can retry or pick another
       if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Upload failed. Please try again.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

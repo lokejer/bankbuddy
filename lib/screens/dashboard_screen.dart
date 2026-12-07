@@ -1,11 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
 import '../core/format.dart';
 import '../core/selection.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/add_statement_sheet.dart';
 import '../widgets/app_header.dart';
 import '../widgets/empty_state.dart';
@@ -87,7 +86,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await _fetchMonths();
     if (!mounted) return;
     setState(() {
-      _month = month;
+      if (_months.contains(month)) _month = month;
       _allMode = false;
       _refreshToken++;
     });
@@ -151,7 +150,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Positioned(
             left: 16,
             right: 16,
-            bottom: math.max(MediaQuery.paddingOf(context).bottom, 16),
+            bottom: AppSpace.tabBarBottom(context),
             child: GlassTabBar(
               items: dashboardTabs,
               index: _tabIndex,

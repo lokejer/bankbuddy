@@ -53,6 +53,25 @@ void main() {
     expect(await fakeApi().uploadStatement(bytes: [1, 2, 3], filename: 'a.pdf'), '2025-12');
   });
 
+  for (final (description, body) in [
+    ('invalid JSON', 'not json'),
+    ('a null month', '{"month": null}'),
+  ]) {
+    test('upload 200 with $description surfaces as ApiException', () async {
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        sessionId: 's1',
+        client: MockClient((_) async => http.Response(body, 200)),
+      );
+      await expectLater(
+        api.uploadStatement(bytes: [1], filename: 'a.pdf'),
+        throwsA(isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 200)
+            .having((e) => e.message, 'message', 'Upload failed. Please try again.')),
+      );
+    });
+  }
+
   test('upload 422 shows the backend detail verbatim', () async {
     final api = ApiClient(
       baseUrl: 'http://test',

@@ -35,7 +35,7 @@ class GlassTabBar extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         borderRadius: _radius,
-        boxShadow: [BoxShadow(color: Color(0x73000000), offset: Offset(0, 12), blurRadius: 32)],
+        boxShadow: [BoxShadow(color: AppColors.glassShadow, offset: Offset(0, 12), blurRadius: 32)],
       ),
       child: ClipRRect(
         borderRadius: _radius,
@@ -52,7 +52,7 @@ class GlassTabBar extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x24FFFFFF), Color(0x0DFFFFFF)],
+                  colors: [AppColors.glassFillTop, AppColors.glassFillBottom],
                 ),
               ),
               child: Row(children: [
@@ -84,7 +84,7 @@ class _GlassTab extends StatelessWidget {
         onTap: onTap,
         child: Container(
           decoration: active
-              ? const BoxDecoration(color: Color(0x1FFFFFFF), borderRadius: BorderRadius.all(Radius.circular(26)))
+              ? const BoxDecoration(color: AppColors.glassLozenge, borderRadius: BorderRadius.all(Radius.circular(26)))
               : null,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -118,7 +118,7 @@ class _GlassStrokePainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0x52FFFFFF), Color(0x0FFFFFFF)],
+        colors: [AppColors.glassRimTop, AppColors.glassRimBottom],
       ).createShader(rect);
     canvas.drawRRect(RRect.fromRectAndRadius(rect.deflate(0.5), const Radius.circular(31.5)), paint);
   }

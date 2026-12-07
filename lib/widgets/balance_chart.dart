@@ -128,8 +128,8 @@ class _BalanceChartState extends State<BalanceChart> {
   Widget _tooltip(Candle c, double plotWidth, double width) {
     final slot = plotWidth / widget.candles.length;
     final x = slot * (_active! + 0.5);
-    // clamped so the box never spills past either edge
-    final left = (x - _tooltipWidth / 2).clamp(0.0, width - _tooltipWidth);
+    // anchor at the left edge when the box is wider than the chart
+    final left = (x - _tooltipWidth / 2).clamp(0.0, math.max(0.0, width - _tooltipWidth)).toDouble();
     Widget pair(String label, double value) => Row(mainAxisSize: MainAxisSize.min, children: [
           Text(label, style: AppText.tip.copyWith(color: AppColors.onTooltip2)),
           const SizedBox(width: 6),

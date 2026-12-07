@@ -52,7 +52,11 @@ class ApiClient {
       throw ApiException('Connection error: $e');
     }
     if (res.statusCode == 200) {
-      return (jsonDecode(res.body) as Map<String, dynamic>)['month'] as String;
+      try {
+        return (jsonDecode(res.body) as Map<String, dynamic>)['month'] as String;
+      } catch (_) {
+        throw const ApiException('Upload failed. Please try again.', statusCode: 200);
+      }
     }
     throw ApiException(_detail(res.body) ?? 'Upload failed: ${res.body}', statusCode: res.statusCode);
   }

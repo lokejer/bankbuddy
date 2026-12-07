@@ -113,7 +113,12 @@ class _WeekdayRow extends StatelessWidget {
     return Row(children: [
       for (var i = 0; i < 7; i++) ...[
         if (i > 0) const SizedBox(width: 6),
-        Expanded(child: Text(_initials[i], style: AppText.micro.copyWith(color: AppColors.text3))),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(left: 7),
+            child: Text(_initials[i], style: AppText.micro.copyWith(color: AppColors.text3)),
+          ),
+        ),
       ],
     ]);
   }

@@ -18,6 +18,8 @@ const _icons = {
   'necessities': Icons.shopping_bag_outlined,
 };
 
+String _transactionCount(int count) => count == 1 ? '1 transaction' : '$count transactions';
+
 class CategoriesScreen extends StatelessWidget {
   const CategoriesScreen({super.key, required this.api, required this.selection, required this.months});
 
@@ -50,7 +52,7 @@ class CategoriesScreen extends StatelessWidget {
             center: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(formatMoney(total), style: AppText.title),
               const SizedBox(height: 2),
-              Text('$count transactions', style: AppText.caption),
+              Text(_transactionCount(count), style: AppText.caption),
             ]),
           ),
         )
@@ -96,7 +98,7 @@ class CategoryRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(item.label, style: AppText.body),
-              Text('${item.count} transactions', style: AppText.caption),
+              Text(_transactionCount(item.count), style: AppText.caption),
             ]),
           ),
           Text(formatSignedMoney(-item.amount), style: AppText.value),
