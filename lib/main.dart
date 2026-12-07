@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'screens/dashboard_screen.dart';
+import 'theme/app_theme.dart';
 
 // Values injected at build time via --dart-define
 // Fallbacks are empty strings so the app fails loudly if not provided
@@ -17,7 +18,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'BankBuddy',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(fontFamily: 'Lato'),
+      theme: buildAppTheme(),
       home: const DashboardScreen(sessionId: sessionId),
     );
   }
