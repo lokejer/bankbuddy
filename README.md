@@ -1,13 +1,17 @@
 # BankBuddy
-## What is BankBuddy
-BankBuddy is an Android app that lets you upload your UOB eStatement and see where your money went. Tap **+**, pick the statement PDF, and the backend reads the month off the statement itself. Upload more months and switch between them, or tap **All** to see every uploaded month together.
+
+Do you remember how much you spent on boba last week? I definitely don't... so I made BankBuddy, an Android app that lets you upload an eStatement and see where your money went. Within seconds.
+
+Tap **+** to add a statement. BankBuddy reads the month from the PDF itself. Add more months and switch between them, or tap **All** to see them together. Then, BankBuddy tells you:
 
 * **Summary**: what you saved that month (net cashflow, e.g. ▲ $99.32), broken down into allowance, reimbursements and outgoing expenses.
 * **Balance**: a daily candlestick chart of your balance. Green means you gained money that day, red means you spent more. Tap and drag across the chart to see a day's open, close, high and low balance.
 * **Heatmap**: a calendar of the month shaded by how much you spent each day, with your peak day and income days marked.
 * **Categories**: your spending split into food, leisure, drinks and necessities, as a donut and ranked bars.
 
-### Screens
+Now you know what you spend the most on, which days you tend to spend more, and how much money you've *actually* saved.
+
+## Screens
 | Summary | Balance | Heatmap | Categories |
 |---|---|---|---|
 | <img src="docs/screenshots/summary.jpg" width="200" alt="Summary tab"> | <img src="docs/screenshots/balance.jpg" width="200" alt="Balance tab with a day selected"> | <img src="docs/screenshots/heatmap.jpg" width="200" alt="Heatmap tab"> | <img src="docs/screenshots/categories.jpg" width="200" alt="Categories tab"> |
@@ -15,11 +19,6 @@ BankBuddy is an Android app that lets you upload your UOB eStatement and see whe
 | Add a statement | All months | Scrubbing the balance chart |
 |---|---|---|
 | <img src="docs/screenshots/add-statement.jpg" width="200" alt="Add statement sheet"> | <img src="docs/screenshots/balance-all-months.jpg" width="200" alt="Balance across all months"> | <img src="docs/screenshots/balance-scrub.gif" width="200" alt="Dragging across the balance chart"> |
-
-## Why?
-I often spend without keeping track and have no easy way to reflect on my spending. 
-For example, I might have spent nearly $300 on Pool in Jan 2026 without realizing it. 
-BankBuddy helps me see what I spend most on, which days I tend to spend a lot, and how much I saved that month.
 
 ## Architecture
 ```
@@ -47,12 +46,9 @@ pandas pipeline → JSON response
 | Layer | Technology |
 |---|---|
 | Mobile Frontend | Flutter / Dart |
-| Design | Dark theme, Inter font (bundled), orange accent |
 | Chart Rendering | Hand-built with `CustomPainter` (candlestick, donut), no chart library |
-| Backend | Python, FastAPI |
-| PDF Extraction | camelot-py |
+| Backend | Python, FastAPI, camelot-py (PDF extraction) |
 | Data Processing | pandas, numpy |
-| Deployment | Railway |
 | State Management | Flutter `setState` + `IndexedStack` |
 
 ## Known Limitations
