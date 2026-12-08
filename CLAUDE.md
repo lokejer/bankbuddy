@@ -84,6 +84,7 @@ docs/
   superpowers/
     specs/
     plans/
+  screenshots/           # app screenshots and gif used by README.md
   archive/               # superseded design plans (ivory/aubergine, almond & cherry, old direction briefs) — do not build from these
 pubspec.yaml
 ```

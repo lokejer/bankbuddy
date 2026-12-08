@@ -1,15 +1,20 @@
 # BankBuddy
 ## What is BankBuddy
-BankBuddy is an Android app that lets you upload your UOB eStatement and get a financial summary, including net cashflow (e.g. +$99.32, -$31.49), allowances, reimbursements, and outgoing expenses. 
-Inspect daily balance changes on the Candlestick screen — green means you gained money, red means you spent more. See your current balance at the top to know how much more money you have at the end of the month compared to the start. 
-Hover or tap on specific candles (days) to view a tooltip showing balance at the start and end of the day, as well as the highest and lowest balance. 
-The Spending Heatmap shows which days you spent the most.
+BankBuddy is an Android app that lets you upload your UOB eStatement and see where your money went. Tap **+**, pick the statement PDF, and the backend reads the month off the statement itself. Upload more months and switch between them, or tap **All** to see every uploaded month together.
 
-### Home & Analytics Pages
-<img width="1611" height="981" alt="BankBuddy pages" src="https://github.com/user-attachments/assets/45128e9c-a422-4555-8438-89def2da833e" />
+* **Summary**: what you saved that month (net cashflow, e.g. ▲ $99.32), broken down into allowance, reimbursements and outgoing expenses.
+* **Balance**: a daily candlestick chart of your balance. Green means you gained money that day, red means you spent more. Tap and drag across the chart to see a day's open, close, high and low balance.
+* **Heatmap**: a calendar of the month shaded by how much you spent each day, with your peak day and income days marked.
+* **Categories**: your spending split into food, leisure, drinks and necessities, as a donut and ranked bars.
 
-### In-depth: Candlestick Page
-![Candlestick page demo GIF](https://github.com/user-attachments/assets/2b3bbae9-ee69-4b6d-b25e-9d440cefaa0d)
+### Screens
+| Summary | Balance | Heatmap | Categories |
+|---|---|---|---|
+| <img src="docs/screenshots/summary.jpg" width="200" alt="Summary tab"> | <img src="docs/screenshots/balance.jpg" width="200" alt="Balance tab with a day selected"> | <img src="docs/screenshots/heatmap.jpg" width="200" alt="Heatmap tab"> | <img src="docs/screenshots/categories.jpg" width="200" alt="Categories tab"> |
+
+| Add a statement | All months | Scrubbing the balance chart |
+|---|---|---|
+| <img src="docs/screenshots/add-statement.jpg" width="200" alt="Add statement sheet"> | <img src="docs/screenshots/balance-all-months.jpg" width="200" alt="Balance across all months"> | <img src="docs/screenshots/balance-scrub.gif" width="200" alt="Dragging across the balance chart"> |
 
 ## Why?
 I often spend without keeping track and have no easy way to reflect on my spending. 
@@ -29,7 +34,7 @@ FastAPI Backend (Railway)
 pandas pipeline → JSON response
 ```
 
-* FastAPI Backend: Processes uploaded eStatements (PDF → CSV), cleans data, and generates analytics (candlestick plot, spending heatmap, summary data).
+* FastAPI Backend: Processes uploaded eStatements (PDF → CSV), works out the statement month, cleans and categorises the transactions, and generates analytics (summary, candlestick, heatmap, categories).
 
 * Railway: Makes the FastAPI backend publicly accessible so the Flutter client can retrieve data.
 
@@ -42,7 +47,8 @@ pandas pipeline → JSON response
 | Layer | Technology |
 |---|---|
 | Mobile Frontend | Flutter / Dart |
-| Chart Rendering | Custom Flutter widgets (`fl_chart`-free, hand-built OHLC + heatmap) |
+| Design | Dark theme, Inter font (bundled), orange accent |
+| Chart Rendering | Hand-built with `CustomPainter` (candlestick, donut), no chart library |
 | Backend | Python, FastAPI |
 | PDF Extraction | camelot-py |
 | Data Processing | pandas, numpy |
@@ -50,7 +56,8 @@ pandas pipeline → JSON response
 | State Management | Flutter `setState` + `IndexedStack` |
 
 ## Known Limitations
-1. Outgoing minus reimbursements on the home page may not always equal total spend on the heatmap page. Working to fix this ASAP.
-2. Only supports UOB eStatement PDF format (camelot table extraction is tuned to UOB's layout)
-3. Session data is in-memory — restarting the backend clears all uploaded data
-4. Month selector is manual — must match the period shown on the statement cover
+1. Outgoing minus reimbursements on Summary may not always equal Spent on Heatmap. Working to fix this ASAP.
+2. Categories only counts four buckets (food, leisure, drinks, necessities), so its total is lower than your total spend by design.
+3. Only supports UOB eStatement PDF format (camelot table extraction is tuned to UOB's layout).
+4. Session data is in-memory, so restarting the backend clears all uploaded data.
+5. On some Samsung phones, a PDF saved by another app (e.g. Google Drive) can't be opened from the Downloads view. Pick it from Documents instead.
