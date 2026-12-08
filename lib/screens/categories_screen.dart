@@ -1,187 +1,126 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
 
-import '../config.dart';
+import '../core/api_client.dart';
+import '../core/format.dart';
+import '../core/selection.dart';
+import '../models/categories.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_text.dart';
+import '../widgets/async_view.dart';
+import '../widgets/donut_chart.dart';
+import '../widgets/list_row.dart';
+import '../widgets/tab_page.dart';
 
-class CategoriesScreen extends StatefulWidget {
-  final String sessionId;
-  final String month;
-  const CategoriesScreen({
-    super.key,
-    required this.sessionId,
-    required this.month,
-  });
+const _icons = {
+  'food': Icons.restaurant_rounded,
+  'leisure': Icons.local_activity_outlined,
+  'drinks': Icons.local_cafe_outlined,
+  'necessities': Icons.shopping_bag_outlined,
+};
 
-  @override
-  State<CategoriesScreen> createState() => _CategoriesScreenState();
-}
+String _transactionCount(int count) => count == 1 ? '1 transaction' : '$count transactions';
 
-class _CategoriesScreenState extends State<CategoriesScreen> {
-  Map<String, dynamic>? _data;
-  bool _isLoading = true;
-  String? _error;
+class CategoriesScreen extends StatelessWidget {
+  const CategoriesScreen({super.key, required this.api, required this.selection, required this.months});
 
-  static const _bucketOrder = ['leisure', 'drinks', 'food', 'necessities'];
-  static const _bucketLabels = {
-    'leisure': 'Leisure',
-    'drinks': 'Drinks',
-    'food': 'Food',
-    'necessities': 'Necessities',
-  };
-
-  // Design tokens
-  static const _bg = Color(0xFF0D0D0D);
-  static const _surface = Color(0xFF1A1A1A);
-  static const _orange = Color(0xFFFF6B00);
-  static const _textPrimary = Color(0xFFFFFFFF);
-  static const _textSecondary = Color(0xFF888888);
-  static const _border = Color(0xFF2A2A2A);
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchCategories();
-  }
-
-  Future<void> _fetchCategories() async {
-    try {
-      final response = await http.get(
-        Uri.parse(
-          '$baseUrl/categories?session_id=${widget.sessionId}&month=${widget.month}',
-        ),
-      );
-      if (response.statusCode == 200) {
-        setState(() {
-          _data = jsonDecode(response.body);
-          _isLoading = false;
-        });
-      } else {
-        setState(() {
-          _error = 'Error: ${response.body}';
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _error = 'Failed: $e';
-        _isLoading = false;
-      });
-    }
-  }
+  final ApiClient api;
+  final Selection selection;
+  final List<String> months;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _bg,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: _textPrimary, size: 18),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Spending Categories',
-          style: TextStyle(
-            fontFamily: 'Lato',
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: _textPrimary,
-            letterSpacing: 0.3,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: _orange))
-          : _error != null
-          ? Center(
-              child: Text(
-                _error!,
-                style: const TextStyle(
-                  color: Colors.redAccent,
-                  fontFamily: 'Lato',
-                ),
-              ),
-            )
-          : _buildBody(),
+    // one request per month, merged in the app because the endpoint takes a single month
+    return AsyncView<List<CategoryTotal>>(
+      load: () async => mergeCategories(await Future.wait(selection.monthsFrom(months).map(api.fetchCategories))),
+      builder: _content,
     );
   }
 
-  Widget _buildBody() {
-    final amounts = {
-      for (final key in _bucketOrder)
-        key: ((_data?[key]?['amount'] as num?) ?? 0).toDouble(),
-    };
-    final allZero = amounts.values.every((v) => v == 0);
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.month,
-            style: const TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: _textSecondary,
-              letterSpacing: 1.5,
-            ),
+  Widget _content(BuildContext context, List<CategoryTotal> items) {
+    final total = items.fold(0.0, (a, c) => a + c.amount);
+    final count = items.fold(0, (a, c) => a + c.count);
+    final largest = items.isEmpty ? 0.0 : items.first.amount;
+    return TabPage(children: [
+      const Text('Top categories', style: AppText.label),
+      const SizedBox(height: 20),
+      if (total > 0)
+        Center(
+          child: DonutChart(
+            // zero buckets sort last, so dropping them keeps each colour on its rank
+            values: [for (final c in items) if (c.amount > 0) c.amount],
+            colors: AppColors.cat,
+            center: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(formatMoney(total), style: AppText.title),
+              const SizedBox(height: 2),
+              Text(_transactionCount(count), style: AppText.caption),
+            ]),
           ),
-          const SizedBox(height: 14),
-          ..._bucketOrder.map((key) => _buildCategoryCard(key, amounts[key]!)),
-          if (allZero) ...[
-            const SizedBox(height: 8),
-            Text(
-              'No spending recorded for this month.',
-              style: const TextStyle(
-                fontFamily: 'Lato',
-                fontSize: 12,
-                color: _textSecondary,
-              ),
-            ),
-          ],
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
+        )
+      else
+        const Text('No categorised spending yet.', style: AppText.caption),
+      const SizedBox(height: 20),
+      RowGroup(children: [
+        for (var i = 0; i < items.length; i++)
+          CategoryRow(
+            item: items[i],
+            color: AppColors.cat[i.clamp(0, AppColors.cat.length - 1)],
+            icon: _icons[items[i].key] ?? Icons.category_outlined,
+            fraction: largest == 0 ? 0 : items[i].amount / largest,
+          ),
+      ]),
+    ]);
   }
+}
 
-  Widget _buildCategoryCard(String key, double amount) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _border, width: 1),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            _bucketLabels[key]!,
-            style: const TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: _textPrimary,
-            ),
+class CategoryRow extends StatelessWidget {
+  const CategoryRow({super.key, required this.item, required this.color, required this.icon, required this.fraction});
+
+  final CategoryTotal item;
+  final Color color;
+  final IconData icon;
+
+  // bar length relative to the largest category on screen
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(children: [
+        Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(color: AppColors.surface2, shape: BoxShape.circle),
+            child: Icon(icon, size: 20, color: AppColors.text),
           ),
-          Text(
-            '\$${amount.abs().toStringAsFixed(2)}',
-            style: const TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: _orange,
-            ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.label, style: AppText.body),
+              Text(_transactionCount(item.count), style: AppText.caption),
+            ]),
           ),
-        ],
-      ),
+          Text(formatSignedMoney(-item.amount), style: AppText.value),
+        ]),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: SizedBox(
+            height: 4,
+            width: double.infinity,
+            child: Stack(children: [
+              const Positioned.fill(child: ColoredBox(color: AppColors.surface2)),
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: fraction.clamp(0.0, 1.0),
+                heightFactor: 1,
+                child: ColoredBox(color: color),
+              ),
+            ]),
+          ),
+        ),
+      ]),
     );
   }
 }

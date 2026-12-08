@@ -1,404 +1,150 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
 
-import '../config.dart';
+import '../core/api_client.dart';
+import '../core/format.dart';
+import '../core/selection.dart';
+import '../models/heatmap.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_text.dart';
+import '../theme/app_theme.dart';
+import '../widgets/async_view.dart';
+import '../widgets/hero_block.dart';
+import '../widgets/list_row.dart';
+import '../widgets/stat_row.dart';
+import '../widgets/tab_page.dart';
 
-class HeatmapScreen extends StatefulWidget {
-  final String sessionId;
-  final String month;
-  const HeatmapScreen({
-    super.key,
-    required this.sessionId,
-    required this.month,
-  });
+class HeatmapScreen extends StatelessWidget {
+  const HeatmapScreen({super.key, required this.api, required this.selection, required this.months});
 
-  @override
-  State<HeatmapScreen> createState() => _HeatmapScreenState();
-}
-
-class _HeatmapScreenState extends State<HeatmapScreen> {
-  Map<String, dynamic>? _data;
-  bool _isLoading = true;
-  String? _error;
-
-  static const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const weekdaysFull = [
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ];
-
-  // Design tokens
-  static const _bg = Color(0xFF0D0D0D);
-  static const _surface = Color(0xFF1A1A1A);
-  static const _orange = Color(0xFFFF6B00);
-  static const _textPrimary = Color(0xFFFFFFFF);
-  static const _textSecondary = Color(0xFF888888);
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchHeatmap();
-  }
-
-  Future<void> _fetchHeatmap() async {
-    try {
-      final response = await http.get(
-        Uri.parse(
-          '$baseUrl/heatmap?session_id=${widget.sessionId}&month=${widget.month}',
-        ),
-      );
-      if (response.statusCode == 200) {
-        setState(() {
-          _data = jsonDecode(response.body);
-          _isLoading = false;
-        });
-      } else {
-        setState(() {
-          _error = 'Error: ${response.body}';
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _error = 'Failed: $e';
-        _isLoading = false;
-      });
-    }
-  }
-
-  Color _cellColor(double value) {
-    if (value == 0) return const Color(0xFF2A2A2A);
-    if (value > 0) return const Color(0xFF1A3A1A);
-    // Orange intensity for spending
-    final intensity = (value.abs() / 150).clamp(0.08, 1.0);
-    return Color.lerp(const Color(0xFF2A1500), _orange, intensity)!;
-  }
-
-  Color _cellTextColor(double value, Color bg) {
-    if (value == 0) return Colors.transparent;
-    if (value > 0) return Colors.greenAccent;
-    final intensity = (value.abs() / 150).clamp(0.08, 1.0);
-    return intensity > 0.5 ? Colors.white : const Color(0xFFFF6B00);
-  }
+  final ApiClient api;
+  final Selection selection;
+  final List<String> months;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _bg,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: _textPrimary, size: 18),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Spending Heatmap',
-          style: TextStyle(
-            fontFamily: 'Lato',
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: _textPrimary,
-            letterSpacing: 0.3,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: _orange))
-          : _error != null
-          ? Center(
-              child: Text(
-                _error!,
-                style: const TextStyle(
-                  color: Colors.redAccent,
-                  fontFamily: 'Lato',
-                ),
-              ),
-            )
-          : _buildBody(),
+    // the heatmap endpoint takes one month, so all mode fetches each month in parallel
+    return AsyncView<List<HeatMonth>>(
+      load: () => Future.wait(selection.monthsFrom(months).reversed.map(api.fetchHeatmap)),
+      builder: _content,
     );
   }
 
-  Widget _buildBody() {
-    final weeks = _data!.entries.toList();
-
-    // Compute total spend for summary card
-    double totalSpend = 0;
-    double totalIncome = 0;
-    double peakDay = 0;
-    for (final week in weeks) {
-      final dayValues = week.value as Map<String, dynamic>;
-      for (final day in weekdaysFull) {
-        final v = (dayValues[day] as num).toDouble();
-        if (v < 0) totalSpend += v.abs();
-        if (v > 0) totalIncome += v;
-        if (v.abs() > peakDay) peakDay = v.abs();
-      }
-    }
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Summary card
-          _buildSummaryCard(totalSpend, totalIncome, peakDay),
-          const SizedBox(height: 24),
-
-          // Month label
-          Text(
-            widget.month,
-            style: const TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: _textSecondary,
-              letterSpacing: 1.5,
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Heatmap grid
-          _buildGrid(weeks),
-          const SizedBox(height: 24),
-
-          // Legend
-          _buildLegend(),
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryCard(
-    double totalSpend,
-    double totalIncome,
-    double peakDay,
-  ) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF2A2A2A), width: 1),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: _buildSummaryMetric(
-              label: 'TOTAL SPENT',
-              value: '\$${totalSpend.toStringAsFixed(2)}',
-              color: _orange,
-            ),
-          ),
-          Container(width: 1, height: 48, color: const Color(0xFF2A2A2A)),
-          Expanded(
-            child: _buildSummaryMetric(
-              label: 'INCOME',
-              value: '\$${totalIncome.toStringAsFixed(2)}',
-              color: Colors.greenAccent,
-            ),
-          ),
-          Container(width: 1, height: 48, color: const Color(0xFF2A2A2A)),
-          Expanded(
-            child: _buildSummaryMetric(
-              label: 'PEAK DAY',
-              value: '\$${peakDay.toStringAsFixed(0)}',
-              color: _textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryMetric({
-    required String label,
-    required String value,
-    required Color color,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 9,
-              color: _textSecondary,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+  Widget _content(BuildContext context, List<HeatMonth> heat) {
+    final stats = HeatStats.from(heat);
+    final showMonthNames = selection is AllSelection;
+    return TabPage(children: [
+      HeroBlock(label: 'Spent', figure: Text(formatMoney(stats.spent), style: AppText.hero)),
+      const SizedBox(height: AppSpace.section),
+      StatRow(items: [
+        StatItem('Income', '+${formatMoney(stats.income)}', color: AppColors.pos),
+        StatItem('Peak day', stats.peakDate == null ? '-' : formatDayShort(stats.peakDate!)),
+        StatItem('Peak spend', formatSignedMoney(-stats.peakSpend)),
+      ]),
+      const SizedBox(height: AppSpace.section),
+      const _WeekdayRow(),
+      for (final m in heat) ...[
+        if (showMonthNames)
+          Padding(padding: const EdgeInsets.only(top: 16), child: SectionHeader(monthYear(m.month)))
+        else
           const SizedBox(height: 6),
-          // FittedBox scales the value down if the column is too narrow,
-          // preventing wrapping while keeping the text as large as possible
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: TextStyle(
-                fontFamily: 'Lato',
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                color: color,
-                letterSpacing: -0.5,
-              ),
-            ),
+        for (final week in m.weeks)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              for (var i = 0; i < 7; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                // one scale for every month so intensities compare across the all view
+                Expanded(child: HeatCell(day: week[i], level: heatLevel(week[i].value, stats.peakSpend))),
+              ],
+            ]),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGrid(List<MapEntry<String, dynamic>> weeks) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF2A2A2A), width: 1),
-      ),
-      child: Column(
-        children: [
-          // Weekday header
-          Row(
-            children: [
-              const SizedBox(width: 48),
-              ...weekdays.map(
-                (d) => Expanded(
-                  child: Center(
-                    child: Text(
-                      d,
-                      style: const TextStyle(
-                        fontFamily: 'Lato',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: _textSecondary,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Week rows
-          ...weeks.map((weekEntry) {
-            final weekLabel = weekEntry.key.substring(5, 10);
-            final dayValues = weekEntry.value as Map<String, dynamic>;
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 48,
-                    child: Text(
-                      weekLabel,
-                      style: const TextStyle(
-                        fontFamily: 'Lato',
-                        fontSize: 9,
-                        color: _textSecondary,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                  ),
-                  ...weekdaysFull.map((day) {
-                    final value = (dayValues[day] as num).toDouble();
-                    final bg = _cellColor(value);
-                    final textColor = _cellTextColor(value, bg);
-
-                    return Expanded(
-                      child: Container(
-                        height: 42,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Center(
-                          child: value != 0
-                              ? Text(
-                                  value.abs() >= 10
-                                      ? value.toStringAsFixed(0)
-                                      : value.toStringAsFixed(1),
-                                  style: TextStyle(
-                                    fontFamily: 'Lato',
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w700,
-                                    color: textColor,
-                                  ),
-                                )
-                              : const SizedBox(),
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLegend() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _legendPill(_orange, 'High Spend'),
-        _legendPill(const Color(0xFF2A1500), 'Low Spend'),
-        _legendPill(const Color(0xFF1A3A1A), 'Income'),
-        _legendPill(const Color(0xFF2A2A2A), 'No Activity'),
       ],
+      const SizedBox(height: 12),
+      const _HeatLegend(),
+    ]);
+  }
+}
+
+class HeatCell extends StatelessWidget {
+  const HeatCell({super.key, required this.day, required this.level});
+
+  final HeatDay day;
+  final HeatLevel level;
+
+  static Color fill(HeatLevel level) => switch (level) {
+        HeatLevel.income => AppColors.posTint,
+        HeatLevel.zero => AppColors.heat[0],
+        HeatLevel.l1 => AppColors.heat[1],
+        HeatLevel.l2 => AppColors.heat[2],
+        HeatLevel.l3 => AppColors.heat[3],
+        HeatLevel.l4 => AppColors.heat[4],
+      };
+
+  // dark ink on the two brightest steps keeps the day number readable
+  static Color ink(HeatLevel level) => switch (level) {
+        HeatLevel.income => AppColors.pos,
+        HeatLevel.l3 || HeatLevel.l4 => AppColors.onHeat,
+        _ => AppColors.text2,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: 1,
+      child: day.inMonth
+          ? Container(
+              padding: const EdgeInsets.fromLTRB(7, 6, 0, 0),
+              alignment: Alignment.topLeft,
+              decoration: BoxDecoration(color: fill(level), borderRadius: BorderRadius.circular(8)),
+              child: Text('${day.date.day}', style: AppText.micro.copyWith(color: ink(level))),
+            )
+          : const SizedBox.shrink(),
     );
   }
+}
 
-  Widget _legendPill(Color color, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF2A2A2A)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+class _WeekdayRow extends StatelessWidget {
+  const _WeekdayRow();
+
+  static const _initials = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      for (var i = 0; i < 7; i++) ...[
+        if (i > 0) const SizedBox(width: 6),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(left: 7),
+            child: Text(_initials[i], style: AppText.micro.copyWith(color: AppColors.text3)),
           ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 10,
-              color: _textSecondary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
+        ),
+      ],
+    ]);
+  }
+}
+
+class _HeatLegend extends StatelessWidget {
+  const _HeatLegend();
+
+  static Widget _swatch(Color color) => Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final label = AppText.micro.copyWith(color: AppColors.text3);
+    return Row(children: [
+      Text('Less', style: label),
+      const SizedBox(width: 6),
+      for (var i = 1; i <= 4; i++) ...[_swatch(AppColors.heat[i]), const SizedBox(width: 6)],
+      Text('More', style: label),
+      const Spacer(),
+      _swatch(AppColors.posTint),
+      const SizedBox(width: 6),
+      Text('Income', style: label),
+    ]);
   }
 }

@@ -1,0 +1,17 @@
+# Triage Labels
+
+The triage labels used in this repo's issue tracker.
+
+| Label             | Meaning                                  |
+| ----------------- | ---------------------------------------- |
+| `needs-triage`    | Maintainer needs to evaluate this issue  |
+| `needs-info`      | Waiting on reporter for more information |
+| `ready-for-agent` | Fully specified, ready for an AFK agent  |
+| `ready-for-human` | Requires human implementation            |
+| `wontfix`         | Will not be actioned                     |
+
+Work-tracking labels:
+
+| Label                             | Meaning                                                         |
+| --------------------------------- | --------------------------------------------------------------- |
+| `phase-a` / `phase-b` / `phase-c` | Premium Fintech Dark redesign phase (see the plan and issue #15) |
